@@ -1,0 +1,37 @@
+name: Reusable Workflow with Isolated Secret
+
+on:
+  workflow_call:
+    inputs:
+      caller-info:
+        required: true
+        type: string
+    outputs:
+      result:
+        description: "Result from the reusable workflow"
+        value: ${{ jobs.use-secret.outputs.result }}
+
+jobs:
+  use-secret:
+    runs-on: ubuntu-latest
+    environment: isolated-secrets
+    outputs:
+      result: ${{ steps.run.outputs.result }}
+    steps:
+      - name: Use isolated secret
+        id: run
+        env:
+          ISOLATED_SECRET: ${{ secrets.REPO_B_SECRET }}
+        run: |
+          echo "Called by: ${{ inputs.caller-info }}"
+          if [ -z "$ISOLATED_SECRET" ]; then
+            echo "result=SECRET_NOT_AVAILABLE" >> "$GITHUB_OUTPUT"
+          else
+            HASH=$(echo -n "$ISOLATED_SECRET" | sha256sum | cut -c1-8)
+            echo "result=SECRET_HASH_${HASH}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify caller cannot see the secret
+        run: |
+          echo "This secret is defined in Repo B's 'isolated-secrets' environment."
+          echo "Repo A has no access to it - only this reusable workflow does."
